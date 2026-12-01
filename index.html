@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex, nofollow" />
+<meta name="color-scheme" content="dark" />
+<title>Group Portfolio</title>
+<style>
+  :root {
+    --page: #0d0d0d; --surface: #1a1a19; --surface-2: #232321; --line: rgba(255,255,255,.10);
+    --ink: #f0efec; --ink-2: #c3c2b7; --muted: #898781; --grid: #2c2c2a; --axis: #383835;
+    --up: #0ca30c; --down: #e66767; --warn: #fab219; --accent: #3987e5; --s2: #d95926;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-feature-settings: "tnum" 1; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  h2 { font-size: 13px; margin: 0 0 10px; color: var(--ink); }
+  .muted { color: var(--muted); } .ink2 { color: var(--ink-2); }
+  .up { color: var(--up); } .down { color: var(--down); } .warn { color: var(--warn); }
+  .note { background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-2); padding: 8px 16px; }
+  .note b { color: var(--warn); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+  .grid { display: grid; gap: 12px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  @media (min-width: 860px) { .kpis { grid-template-columns: repeat(6, minmax(0,1fr)); } .two { grid-template-columns: 3fr 2fr; } }
+  .kpi .l { font-size: 12px; color: var(--muted); } .kpi .v { font-size: 22px; font-weight: 600; margin-top: 2px; } .kpi .s { font-size: 12px; color: var(--ink-2); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 6px 8px; }
+  td { padding: 7px 8px; border-top: 1px solid rgba(255,255,255,.06); }
+  td.n, th.n { text-align: right; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  .chip { display: inline-block; border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; }
+  .chip.b { background: rgba(12,163,12,.15); color: var(--up); } .chip.l { background: rgba(57,135,229,.15); color: var(--accent); }
+  .bar { height: 8px; border-radius: 2px; background: var(--accent); }
+  .lock { max-width: 360px; margin: 14vh auto 0; }
+  input[type=password] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 15px; }
+  input[type=password]:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button { margin-top: 10px; width: 100%; padding: 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 15px; cursor: pointer; }
+  .err { color: var(--down); font-size: 13px; min-height: 18px; margin-top: 8px; }
+  .formula { font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); margin: 0; padding-left: 18px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-2); margin-bottom: 6px; } .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  svg text { fill: var(--muted); font-size: 11px; }
+  .stack { display: grid; gap: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="note"><b>Not financial advice.</b> For the group's education and research. Figures may be delayed; nothing here is a recommendation to buy or sell.</div>
+<main>
+  <section id="lock" class="lock card">
+    <h1>Group portfolio</h1>
+    <p class="ink2">Enter the group password to view.</p>
+    <form id="f">
+      <label for="pw" class="muted" style="font-size:12px">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required autofocus />
+      <button type="submit">Open</button>
+      <div class="err" id="err" role="alert"></div>
+    </form>
+  </section>
+  <section id="app" hidden></section>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const num = (v) => typeof v === "number" && isFinite(v);
+  const pct = (v, d = 2, signed = false) => !num(v) ? "—" : (signed && v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(d) + "%";
+  const pp = (v) => !num(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v * 100).toFixed(1) + " pp";
+  const tone = (v) => !num(v) || Math.abs(v) < 1e-9 ? "ink2" : v > 0 ? "up" : "down";
+  let cur = "EUR";
+  const money = (v) => !num(v) ? "—" : new Intl.NumberFormat(undefined, { style: "currency", currency: cur }).format(v);
+  const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const store = { get() { try { return sessionStorage.getItem("gp-pw"); } catch { return null; } }, set(v) { try { sessionStorage.setItem("gp-pw", v); } catch {} } };
+
+  async function decrypt(env, password) {
+    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(env.salt), iterations: env.iterations }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, key, b64(env.data));
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  async function load(password) {
+    const res = await fetch("data.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("Couldn't load the data (" + res.status + ").");
+    return decrypt(await res.json(), password);
+  }
+
+  function ago(iso) {
+    if (!iso) return "unknown";
+    const s = (Date.now() - new Date(iso).getTime()) / 1000;
+    if (s < 90) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
+
+  function kpi(label, value, sub, cls = "") {
+    return `<div class="card kpi"><div class="l">${esc(label)}</div><div class="v ${cls}">${value}</div>${sub ? `<div class="s">${sub}</div>` : ""}</div>`;
+  }
+
+  function curve(points) {
+    if (!points || points.length < 2) return '<p class="muted">Not enough weeks yet.</p>';
+    const W = 640, H = 220, P = { l: 44, r: 10, t: 10, b: 22 };
+    const vals = points.flatMap((p) => [p.p, p.b]);
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); const pad = (hi - lo) * 0.08 || 0.01; lo -= pad; hi += pad;
+    const x = (i) => P.l + (i / (points.length - 1)) * (W - P.l - P.r);
+    const y = (v) => P.t + (1 - (v - lo) / (hi - lo)) * (H - P.t - P.b);
+    const path = (k) => points.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p[k]).toFixed(1)).join(" ");
+    const ticks = [lo + (hi - lo) * 0.1, (lo + hi) / 2, hi - (hi - lo) * 0.1];
+    const grid = ticks.map((t) => `<line x1="${P.l}" x2="${W - P.r}" y1="${y(t)}" y2="${y(t)}" stroke="#2c2c2a"/><text x="${P.l - 6}" y="${y(t) + 4}" text-anchor="end">${pct(t, 1)}</text>`).join("");
+    const zero = `<line x1="${P.l}" x2="${W - P.r}" y1="${y(0)}" y2="${y(0)}" stroke="#383835"/>`;
+    const labels = [0, points.length - 1].map((i) => `<text x="${x(i)}" y="${H - 6}" text-anchor="${i ? "end" : "start"}">${esc(points[i].t)}</text>`).join("");
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Cumulative return, group vs benchmark">${grid}${zero}
+      <path d="${path("b")}" fill="none" stroke="#d95926" stroke-width="2"/><path d="${path("p")}" fill="none" stroke="#3987e5" stroke-width="2"/>${labels}</svg>`;
+  }
+
+  function render(d) {
+    cur = d.currency || "EUR";
+    const m = d.m2 || {}, t = d.totals || {}, r = d.risk || {}, a = d.attribution || {};
+    const weeks = (m.weeks || []).map((w, i) => `<span style="margin-right:8px;white-space:nowrap"><span class="muted">${i + 1}</span> <span class="chip ${w.group === "board" && w.benchmark === "board" ? "b" : "l"}">${w.group === "board" && w.benchmark === "board" ? "board" : "live"}</span></span>`).join("");
+    const holdings = (d.holdings || []).map((h) => `<tr><td><b>${esc(h.ticker)}</b><div class="muted" style="font-size:12px">${esc(h.name)}</div></td>
+      <td class="n">${pct(h.weight, 1)}</td><td class="n ink2">${pct(h.target, 1)}</td><td class="n ${Math.abs(h.drift || 0) >= 0.05 ? "warn" : "ink2"}">${pp(h.drift)}</td>
+      <td class="n ${tone(h.day_change)}">${pct(h.day_change, 2, true)}</td><td class="n ${tone(h.pl_pct)}">${pct(h.pl_pct, 1, true)}</td></tr>`).join("");
+    const contrib = (r.contributions || []).map((c) => `<tr><td><b>${esc(c.ticker)}</b></td><td class="n">${pct(c.weight, 1)}</td><td class="n">${pct(c.risk_share, 0)}</td></tr>`).join("");
+    const attr = (a.rows || []).map((x) => `<tr><td><b>${esc(x.ticker)}</b></td><td class="n ${tone(x.return)}">${pct(x.return, 1, true)}</td><td class="n ${tone(x.pp)}">${num(x.pp) ? (x.pp >= 0 ? "+" : "−") + Math.abs(x.pp).toFixed(2) : "—"}</td></tr>`).join("");
+    $("app").innerHTML = `
+      <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin-bottom:14px">
+        <h1>${esc(d.pie || "Group portfolio")}</h1>
+        <span class="muted" style="font-size:12px">Updated ${esc(ago(d.generated_at))} · prices as of ${esc(ago(d.as_of))}</span>
+      </div>
+      <div class="grid kpis">
+        ${kpi(m.projected ? "Projected M² (" + esc((m.end || "").slice(5)) + ")" : "Capped M²", pct(m.m2, 2, true), "the competition's score", tone(m.m2))}
+        ${kpi("M² vs benchmark", pp(m.m2_excess), m.m2_excess >= 0 ? "ahead" : "behind", tone(m.m2_excess))}
+        ${kpi("Return since start", pct(m.r_p, 2, true), "benchmark " + pct(m.r_b, 2, true), tone(m.r_p))}
+        ${kpi("Weekly volatility", pct(m.sigma_p, 2), "benchmark " + pct(m.sigma_b, 2))}
+        ${kpi("Pie value", money(t.total_value), "cash " + money(t.cash_in_pies))}
+        ${kpi("Today", pct(t.day_pl_pct, 2, true), money(t.day_pl), tone(t.day_pl))}
+      </div>
+      <div class="grid two stack">
+        <div class="card"><h2>Group vs ${esc((m.benchmark || "benchmark").split(" (")[0])} since ${esc(m.start || "")}</h2>
+          <div class="legend"><span><i style="background:#3987e5"></i>Group</span><span><i style="background:#d95926"></i>Benchmark</span></div>
+          ${curve(m.curve)}
+          <p class="muted" style="font-size:12px;margin:8px 0 0">Weeks: ${weeks || "—"} &nbsp;board = from the official leaderboard, live = this week so far</p></div>
+        <div class="card"><h2>How the M² is calculated</h2><ol class="formula">${(m.formula || []).map((l) => `<li>${esc(l)}</li>`).join("")}</ol></div>
+      </div>
+      <div class="card stack"><h2>Holdings vs targets</h2><div class="scroll"><table>
+        <thead><tr><th>Holding</th><th class="n">Weight</th><th class="n">Target</th><th class="n">Drift</th><th class="n">Today</th><th class="n">P/L</th></tr></thead>
+        <tbody>${holdings}</tbody></table></div></div>
+      <div class="grid two stack">
+        <div class="card"><h2>Where the risk comes from</h2>
+          <p class="ink2" style="margin:0 0 8px">Volatility ${pct(r.vol, 1)} a year vs ${pct(r.benchmark_vol, 1)} for ${esc((r.benchmark || "").split(" (")[0])}.</p>
+          ${(r.flags || []).map((f) => `<p class="warn" style="margin:4px 0">⚠ ${esc(f)}</p>`).join("")}
+          <div class="scroll"><table><thead><tr><th>Holding</th><th class="n">Weight</th><th class="n">Share of risk</th></tr></thead><tbody>${contrib}</tbody></table></div></div>
+        <div class="card"><h2>Last month: who moved the pie</h2>
+          <p class="ink2" style="margin:0 0 8px">${esc(a.start || "")} → ${esc(a.end || "")}: ${pct(a.total_return, 2, true)}</p>
+          <div class="scroll"><table><thead><tr><th>Holding</th><th class="n">Return</th><th class="n">pp of pie</th></tr></thead><tbody>${attr}</tbody></table></div>
+          <p class="muted" style="font-size:12px">Estimate using today's holdings.</p></div>
+      </div>`;
+    $("lock").hidden = true;
+    $("app").hidden = false;
+  }
+
+  async function open(password, remember) {
+    $("err").textContent = "";
+    try {
+      const d = await load(password);
+      if (remember) store.set(password);
+      render(d);
+      setInterval(async () => { try { render(await load(password)); } catch {} }, 5 * 60 * 1000);
+    } catch (e) {
+      $("err").textContent = e instanceof DOMException || (e && e.name === "OperationError") ? "Wrong password." : (e.message || "Couldn't open.");
+    }
+  }
+
+  $("f").addEventListener("submit", (e) => { e.preventDefault(); open($("pw").value, true); });
+  const saved = store.get();
+  if (saved) open(saved, false);
+})();
+</script>
+</body>
+</html>
